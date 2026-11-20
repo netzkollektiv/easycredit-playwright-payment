@@ -188,7 +188,7 @@ async function assertPageApiOk(response, label) {
 }
 
 async function getVorgangFromPage(page, vorgangId) {
-  const response = await pageApiGet(page, `/api/payment/vorgang/${vorgangId}`);
+  const response = await pageApiGet(page, `/api/payment/web/vorgang/${vorgangId}`);
   await assertPageApiOk(response, `GET vorgang ${vorgangId}`);
   return response.json;
 }
@@ -282,7 +282,7 @@ async function goThroughPaymentPageViaApi({
 
   const angularVorgangResponse = page.waitForResponse(
     (response) =>
-      /\/api\/payment\/vorgang\/[^/?]+$/.test(response.url()) &&
+      /\/api\/payment\/(?:web\/)?vorgang\/[^/?]+$/.test(response.url()) &&
       response.request().method() === "GET" &&
       response.ok(),
     { timeout: 30000 }
@@ -295,7 +295,7 @@ async function goThroughPaymentPageViaApi({
   );
   const angularWebshopResponse = page.waitForResponse(
     (response) =>
-      response.url().includes("/api/payment/webshop/") &&
+      /\/api\/payment\/(?:web\/)?webshop\//.test(response.url()) &&
       response.request().method() === "GET",
     { timeout: 30000 }
   );
@@ -337,7 +337,7 @@ async function goThroughPaymentPageViaApi({
   const webshop = await angularWebshopResponse.catch(() => null);
   if (!webshop && vorgang.shopKennung) {
     await assertPageApiOk(
-      await pageApiGet(page, `/api/payment/webshop/${vorgang.shopKennung}`),
+      await pageApiGet(page, `/api/payment/web/webshop/${vorgang.shopKennung}`),
       "GET webshop"
     );
   }
@@ -347,7 +347,7 @@ async function goThroughPaymentPageViaApi({
     await assertPageApiOk(
       await pageApiPost(
         page,
-        `/api/payment/vorgang/${technicalTransactionId}/betrugserkennung`,
+        `/api/payment/web/vorgang/${technicalTransactionId}/betrugserkennung`,
         { bioCatchSessionId: randomUUID() }
       ),
       "POST betrugserkennung"
@@ -356,7 +356,7 @@ async function goThroughPaymentPageViaApi({
 
   if (paymentType === "INSTALLMENT") {
     await assertPageApiOk(
-      await pageApiPost(page, `/api/payment/vorgang/${technicalTransactionId}/laufzeit`, {
+      await pageApiPost(page, `/api/payment/web/vorgang/${technicalTransactionId}/laufzeit`, {
         laufzeit: 10,
       }),
       "POST laufzeit"
@@ -366,14 +366,14 @@ async function goThroughPaymentPageViaApi({
   await setPaymentPath(page, technicalTransactionId, "mobileident");
 
   await assertPageApiOk(
-    await pageApiPost(page, "/api/payment/telefonnummer", phonePayload),
+    await pageApiPost(page, "/api/payment/web/telefonnummer", phonePayload),
     "POST telefonnummer"
   );
 
   await assertPageApiOk(
     await pageApiPost(
       page,
-      `/api/payment/vorgang/${technicalTransactionId}/mtan`,
+      `/api/payment/web/vorgang/${technicalTransactionId}/mtan`,
       phonePayload
     ),
     "POST mtan"
@@ -383,7 +383,7 @@ async function goThroughPaymentPageViaApi({
 
   const mtanConfirmation = await pageApiPost(
     page,
-    `/api/payment/vorgang/${technicalTransactionId}/mtan/confirmation`,
+    `/api/payment/web/vorgang/${technicalTransactionId}/mtan/confirmation`,
     { mtan: PAYMENT_SANDBOX.tan }
   );
   await assertPageApiOk(mtanConfirmation, "POST mtan/confirmation");
@@ -399,7 +399,7 @@ async function goThroughPaymentPageViaApi({
 
   const abtestResponse = await pageApiPost(
     page,
-    "/api/payment/abtest",
+    "/api/payment/web/abtest",
     {
       type: "TEST_CONFIRMATION_PAGE",
       term: "D",
@@ -418,7 +418,7 @@ async function goThroughPaymentPageViaApi({
   const nachname = vorgangAfterMtan.person?.nachname ?? "Ratenkauf";
   const anrede = vorgangAfterMtan.person?.anrede ?? "FRAU";
 
-  await pageApiPost(page, `/api/payment/name?vorgangskennung=${fachlicheVorgangskennung}`, {
+  await pageApiPost(page, `/api/payment/web/name?vorgangskennung=${fachlicheVorgangskennung}`, {
     vorname,
     nachname,
     anrede,
@@ -427,7 +427,7 @@ async function goThroughPaymentPageViaApi({
   await assertPageApiOk(
     await pageApiPost(
       page,
-      `/api/payment/adresse?vorgangskennung=${fachlicheVorgangskennung}`,
+      `/api/payment/web/adresse?vorgangskennung=${fachlicheVorgangskennung}`,
       {
         strasseHausNr: vorgangAfterMtan.adresse?.strasseHausNr ?? PAYMENT_SANDBOX.street,
         plz: vorgangAfterMtan.adresse?.plz ?? PAYMENT_SANDBOX.postalCode,
@@ -441,7 +441,7 @@ async function goThroughPaymentPageViaApi({
   await assertPageApiOk(
     await pageApiPost(
       page,
-      `/api/payment/bankdaten?vorgangskennung=${fachlicheVorgangskennung}`,
+      `/api/payment/web/bankdaten?vorgangskennung=${fachlicheVorgangskennung}`,
       {
         iban: PAYMENT_SANDBOX.iban,
         land: PAYMENT_SANDBOX.country,
@@ -473,7 +473,7 @@ async function goThroughPaymentPageViaApi({
     await delay(attempt === 1 ? 500 : 1500);
     const entscheidungResponse = await pageApiPost(
       page,
-      `/api/payment/vorgang/${vorgangIdForEntscheidung}/entscheidung`,
+      `/api/payment/web/vorgang/${vorgangIdForEntscheidung}/entscheidung`,
       entscheidungBody
     );
     console.log(
@@ -499,7 +499,7 @@ async function goThroughPaymentPageViaApi({
   }
 
   await assertPageApiOk(
-    await pageApiPost(page, `/api/payment/vorgang/${vorgangIdForEntscheidung}/annahme`, {}),
+    await pageApiPost(page, `/api/payment/web/vorgang/${vorgangIdForEntscheidung}/annahme`, {}),
     "POST annahme"
   );
 
