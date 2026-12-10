@@ -280,25 +280,35 @@ async function goThroughPaymentPageViaApi({
 
   attachPaymentApiLogger(page);
 
-  const angularVorgangResponse = page.waitForResponse(
-    (response) =>
-      /\/api\/payment\/(?:web\/)?vorgang\/[^/?]+$/.test(response.url()) &&
-      response.request().method() === "GET" &&
-      response.ok(),
-    { timeout: 30000 }
-  );
-  const angularBetrugResponse = page.waitForResponse(
-    (response) =>
-      response.url().includes("/betrugserkennung") &&
-      response.request().method() === "POST",
-    { timeout: 30000 }
-  );
-  const angularWebshopResponse = page.waitForResponse(
-    (response) =>
-      /\/api\/payment\/(?:web\/)?webshop\//.test(response.url()) &&
-      response.request().method() === "GET",
-    { timeout: 30000 }
-  );
+  // The body is read as soon as the response arrives. The payment page may navigate
+  // before the landing steps below are done, and Chromium drops the body on navigation.
+  // Every wait resolves to null on failure, so an early error leaves no rejected promise.
+  const landingVorgang = page
+    .waitForResponse(
+      (response) =>
+        /\/api\/payment\/(?:web\/)?vorgang\/[^/?]+$/.test(response.url()) &&
+        response.request().method() === "GET" &&
+        response.ok(),
+      { timeout: 30000 }
+    )
+    .then((response) => response.json())
+    .catch(() => null);
+  const angularBetrugResponse = page
+    .waitForResponse(
+      (response) =>
+        response.url().includes("/betrugserkennung") &&
+        response.request().method() === "POST",
+      { timeout: 30000 }
+    )
+    .catch(() => null);
+  const angularWebshopResponse = page
+    .waitForResponse(
+      (response) =>
+        /\/api\/payment\/(?:web\/)?webshop\//.test(response.url()) &&
+        response.request().method() === "GET",
+      { timeout: 30000 }
+    )
+    .catch(() => null);
 
   await page.waitForURL(/ratenkauf\.easycredit\.de\/app\/payment\//i, {
     timeout: 90000,
@@ -322,10 +332,8 @@ async function goThroughPaymentPageViaApi({
     land: PAYMENT_SANDBOX.country,
   };
 
-  const landingVorgangResponse = await angularVorgangResponse.catch(() => null);
-  const vorgang = landingVorgangResponse
-    ? await landingVorgangResponse.json()
-    : await getVorgangFromPage(page, technicalTransactionId);
+  const vorgang =
+    (await landingVorgang) ?? (await getVorgangFromPage(page, technicalTransactionId));
   const fachlicheVorgangskennung = vorgang.fachlicheVorgangskennung;
   logVorgang(
     "landing",
@@ -334,7 +342,7 @@ async function goThroughPaymentPageViaApi({
   );
   await logCookieNames(page, "landing");
 
-  const webshop = await angularWebshopResponse.catch(() => null);
+  const webshop = await angularWebshopResponse;
   if (!webshop && vorgang.shopKennung) {
     await assertPageApiOk(
       await pageApiGet(page, `/api/payment/web/webshop/${vorgang.shopKennung}`),
@@ -342,7 +350,7 @@ async function goThroughPaymentPageViaApi({
     );
   }
 
-  const betrug = await angularBetrugResponse.catch(() => null);
+  const betrug = await angularBetrugResponse;
   if (!betrug) {
     await assertPageApiOk(
       await pageApiPost(
